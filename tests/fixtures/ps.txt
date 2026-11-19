@@ -11,4 +11,6 @@
   600     1 zsh
   601   600 node
   602   601 claude
+  800     1 zsh
+  801   800 docker
   700     1 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome

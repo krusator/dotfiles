@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Pick a running Claude Code instance from all tmux sessions and jump to it.
-# Usage: claude-picker [--pane|--list]
+# Usage: claude-picker [--pane|--list|--focus|--close PANE]
 #   (none)  popup layout (used by `prefix + a`)
 #   --pane  side pane layout (used by `prefix + A`)
 #   --list  print the entries without fzf (for tests)
 #   --focus print the line fzf starts on (for tests)
+#   --close close PANE, for claude-sandbox also kill its container (Ctrl-x)
 # Status comes from the @claude_status pane option set by claude-tmux-status.
 
 set -uo pipefail
@@ -16,15 +17,16 @@ case "${1:-}" in
   --pane) MODE="pane" ;;
   --list) MODE="list" ;;
   --focus) MODE="focus" ;;
+  --close) MODE="close" ;;
   *)
-    echo "usage: claude-picker [--pane|--list|--focus]" >&2
+    echo "usage: claude-picker [--pane|--list|--focus|--close PANE]" >&2
     exit 2
     ;;
 esac
 
 TAB=$'\t'
 
-# pane_id, pane_pid, session:window.pane, path, status, sandbox mark (tab separated)
+# pane_id, pane_pid, session:window.pane, path, status, sandbox container (tab separated)
 list_panes() {
   if [[ -n "${CLAUDE_PICKER_PANES_FILE:-}" ]]; then
     cat "$CLAUDE_PICKER_PANES_FILE"
@@ -43,7 +45,8 @@ list_procs() {
               n = split($0, p, "/"); print pid "\t" ppid "\t" p[n] }'
 }
 
-# Claude panes as "<pane_id>\t<icon>  <target>  <path>\t<target>", most urgent first.
+# Claude panes as "<pane_id>\t<icon>  <kind icon>  <target>  <path>\t<target>",
+# most urgent first.
 collect() {
   awk -F '\t' -v home="$HOME" '
     BEGIN {
@@ -52,6 +55,9 @@ collect() {
       rank["done"]    = 2; icon["done"]    = "󰗠"; color["done"]    = "\033[38;2;152;187;108m"
       rank["working"] = 3; icon["working"] = "󰒓"; color["working"] = "\033[38;2;230;195;132m"
       rank["unknown"] = 4; icon["unknown"] = "󰋗"; color["unknown"] = "\033[38;2;114;113;105m"
+      # Kind, colored like the tmux pane borders.
+      kicon["sandbox"] = ""; kcolor["sandbox"] = "\033[38;2;152;187;108m"
+      kicon["native"]  = "󰌢"; kcolor["native"]  = "\033[38;2;228;104;118m"
     }
     # First input: process table.
     NR == FNR { comm[$1] = $3; if ($2 != $1) kids[$2] = kids[$2] " " $1; next }
@@ -62,7 +68,9 @@ collect() {
       path = $4
       if (path == home) path = "~"
       else if (index(path, home "/") == 1) path = "~" substr(path, length(home) + 1)
-      line = sprintf("%s%s%s  %-24s  %s", color[status], icon[status], reset, $3, path)
+      kind = ($6 != "") ? "sandbox" : "native"
+      line = sprintf("%s%s%s  %s%s%s  %-24s  %s", color[status], icon[status], reset,
+                     kcolor[kind], kicon[kind], reset, $3, path)
       print rank[status] "\t" $3 "\t" $1 "\t" line "\t" $3
     }
     function has_claude(pid,   n, i, c) {
@@ -103,6 +111,23 @@ focus_line() {
   '
 }
 
+# Close a pane. claude-sandbox stores its container name in @claude_sandbox;
+# kill that container too, it would outlive the pane otherwise.
+close_pane() {
+  local name
+  name="$(tmux show-options -p -v -t "$1" @claude_sandbox 2>/dev/null)"
+  if [[ -n "$name" ]]; then
+    "${CLAUDE_PICKER_DOCKER:-docker}" rm -f "$name" >/dev/null 2>&1
+  fi
+  tmux kill-pane -t "$1" 2>/dev/null
+}
+
+if [[ "$MODE" == "close" ]]; then
+  [[ -n "${2:-}" ]] || { echo "usage: claude-picker --close PANE" >&2; exit 2; }
+  close_pane "$2"
+  exit 0
+fi
+
 entries="$(collect)"
 
 if [[ "$MODE" == "list" ]]; then
@@ -127,6 +152,9 @@ else
   preview_window="right,60%,follow"
 fi
 
+# For the ctrl-x binding, which fzf runs through the shell.
+self="$(printf '%q' "$0")"
+
 selected="$(printf '%s\n' "$entries" | fzf \
   --ansi \
   --delimiter="$TAB" \
@@ -134,9 +162,10 @@ selected="$(printf '%s\n' "$entries" | fzf \
   --tiebreak=index \
   --layout=reverse \
   --prompt="Claude > " \
-  --header="Enter: springen · Esc: abbrechen" \
+  --header="Enter: springen · Ctrl-x: schließen · Esc: abbrechen" \
   --preview="tmux capture-pane -ep -t {1}" \
   --preview-window="$preview_window" \
+  --bind="ctrl-x:execute-silent($self --close {1})+reload($self --list)" \
   --bind="load:pos($(focus_line))")"
 
 pane_id="${selected%%"$TAB"*}"

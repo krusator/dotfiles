@@ -19,7 +19,7 @@ plain="$(printf '%s\n' "$out" | strip_ansi)"
 line() { printf '%s\n' "$plain" | grep "^$1"$'\t'; }
 
 assert_eq "0" "$rc" "list: exit 0"
-assert_eq "%1 %2 %3 %4 %6" "$(printf '%s\n' "$plain" | cut -f1 | tr '\n' ' ' | sed 's/ $//')" \
+assert_eq "%1 %2 %3 %4 %6 %7" "$(printf '%s\n' "$plain" | cut -f1 | tr '\n' ' ' | sed 's/ $//')" \
   "list: claude panes only, sorted waiting/done/working/unknown then target"
 
 assert_contains "$(line %1)" "󰂞" "waiting icon"
@@ -27,6 +27,11 @@ assert_contains "$(line %2)" "󰗠" "done icon"
 assert_contains "$(line %3)" "󰒓" "working icon"
 assert_contains "$(line %4)" "󰋗" "unknown icon"
 assert_contains "$(line %6)" "󰋗" "nested claude detected, unknown icon"
+assert_contains "$(line %7)" "󰋗" "sandbox pane listed without claude process"
+
+assert_contains "$(printf '%s\n' "$out" | grep '^%1')" $'\e[38;2;228;104;118m󰌢' "native kind icon, red"
+assert_contains "$(printf '%s\n' "$out" | grep '^%7')" $'\e[38;2;152;187;108m' "sandbox kind icon, green"
+[[ "$(line %7)" != *"󰌢"* ]]; assert_eq "0" "$?" "sandbox pane has no native icon"
 
 assert_contains "$(line %1)" "work:1.1" "target shown"
 assert_contains "$(line %1)" "~/projects/api" "home shortened"
@@ -41,15 +46,19 @@ assert_contains "$(printf '%s\n' "$out" | grep '^%4')" $'\e[38;2;114;113;105m' "
 
 # --- No instances ---------------------------------------------------------
 empty_ps="$(mktemp)"; printf '    1     0 launchd\n  500     1 zsh\n' >"$empty_ps"
-out="$(CLAUDE_PICKER_PANES_FILE=tests/fixtures/panes.tsv CLAUDE_PICKER_PS_FILE="$empty_ps" \
+# Without the sandbox pane, which is listed even without a claude process.
+no_sandbox="$(mktemp)"; grep -v claude-sandbox tests/fixtures/panes.tsv >"$no_sandbox"
+out="$(CLAUDE_PICKER_PANES_FILE="$no_sandbox" CLAUDE_PICKER_PS_FILE="$empty_ps" \
   "$PICKER" --list)"; rc=$?
 assert_eq "0" "$rc" "no instances: exit 0"
 assert_eq "" "$out" "no instances: no output"
-rm -f "$empty_ps"
+rm -f "$empty_ps" "$no_sandbox"
 
 # --- Bad argument ---------------------------------------------------------
 "$PICKER" --bogus >/dev/null 2>&1; rc=$?
 assert_eq "2" "$rc" "bad argument: exit 2"
+"$PICKER" --close >/dev/null 2>&1; rc=$?
+assert_eq "2" "$rc" "close without pane: exit 2"
 
 # --- Initial focus (origin = "<pane_id>\t<session:window.pane>") ----------
 # Sorted fixture order: 1 %1 work:1.1, 2 %2 dotfiles:1.2, 3 %3 my proj:2.1,
@@ -87,6 +96,20 @@ assert_eq "$CPANE" "$(printf '%s\n' "$out" | cut -f1)" "integration: only fake c
 assert_contains "$out" "fake claude:0.0" "integration: target with space"
 assert_contains "$out" "󰂞" "integration: status from pane option"
 [[ "$out" != *"$PPANE"* ]]; assert_eq "0" "$?" "integration: plain pane not listed"
+
+# --close kills the pane, for a sandbox pane its container first.
+printf '#!/bin/sh\necho "$*" >>"%s"\n' "$tmpdir/docker.log" >"$tmpdir/docker"
+chmod +x "$tmpdir/docker"
+T new-session -d -s sandbox "/bin/sleep 60"
+SPANE="$(T display-message -p -t sandbox '#{pane_id}')"
+T set-option -p -t "$SPANE" @claude_sandbox claude-sandbox-42
+close() { TMUX="$SOCKET,0,0" CLAUDE_PICKER_DOCKER="$tmpdir/docker" "$PICKER" --close "$1"; }
+close "$SPANE"
+assert_eq "rm -f claude-sandbox-42" "$(cat "$tmpdir/docker.log")" "close: sandbox container removed"
+T has-session -t sandbox 2>/dev/null; assert_eq "1" "$?" "close: sandbox pane closed"
+close "$PPANE"
+assert_eq "rm -f claude-sandbox-42" "$(cat "$tmpdir/docker.log")" "close: no docker for native pane"
+T has-session -t plain 2>/dev/null; assert_eq "1" "$?" "close: native pane closed"
 
 # fzf starts on the claude of the session the picker was opened from.
 # The zeta pane prints a marker; the fzf preview shows it only when focused.

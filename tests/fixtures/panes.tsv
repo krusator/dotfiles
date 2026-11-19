@@ -4,3 +4,4 @@
 %4	400	misc:1.1	/tmp/foo	
 %5	500	shell:1.1	/Users/me	done
 %6	600	nested:1.1	/Users/meta/x	
+%7	800	zz:1.1	/Users/me/box		claude-sandbox-42
