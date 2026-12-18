@@ -68,8 +68,6 @@ return {
 		-- 	} -- }
 		-- end
 
-		vim.keymap.set("n", "<leader>da", ":lua attach_to_debug()<CR>")
-
 		require("mason-nvim-dap").setup({
 			-- ensure_installed = { "java-debug-adapter", "java-test" },
 			ensure_installed = {},
