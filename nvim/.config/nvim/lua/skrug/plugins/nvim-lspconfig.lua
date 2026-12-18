@@ -26,7 +26,7 @@ return {
 				-- See `:help vim.lsp.*` for documentation on any of the below functions
 				local map = function(keys, func, desc, mode)
 					mode = mode or "n"
-					vim.keymap.set(mode, keys, func, { buffer = event.buf, desc = "LSP: " .. desc })
+					vim.keymap.set(mode, keys, func, { buf = event.buf, desc = "LSP: " .. desc })
 				end
 
 				-- set keybinds
@@ -151,22 +151,12 @@ return {
 				},
 			},
 		})
-		vim.lsp.enable("phpactor")
-		vim.lsp.config("phpactor", {
-			-- cmd = { ... },
-			-- filetypes = { ... },
-			root_dir = vim.fs.root(0, { ".ddev" }),
-		})
 		vim.lsp.enable("bashls")
 		vim.lsp.config("bashls", {
 			-- cmd = { ... },
 			-- filetypes = { ... },
 			cmd = { "bash-language-server", "start" },
 			filetypes = { "bash", "sh" },
-		})
-		vim.lsp.enable("twiggy_language_server")
-		vim.lsp.config("twiggy_language_server", {
-			root_dir = vim.fs.root(0, { ".ddev" }),
 		})
 		-- vim.lsp.enable("docker-language-server")
 		vim.lsp.enable("gopls")

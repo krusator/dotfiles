@@ -25,7 +25,6 @@ return {
 			yaml = { "prettier" },
 			markdown = { "prettier" },
 			graphql = { "prettier" },
-			php = { "prettier" },
 			terraform = { "terraform_fmt" },
 			tf = { "terraform_fmt" },
 			["terraform-vars"] = { "terraform_fmt" },

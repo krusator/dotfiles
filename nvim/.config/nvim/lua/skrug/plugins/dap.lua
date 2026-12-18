@@ -46,27 +46,6 @@ return {
 		dap.listeners.before.attach["dapui_config"] = dapui.open
 		dap.listeners.before.launch["dapui_config"] = dapui.open
 
-		local home = os.getenv("HOME")
-		local vscode_php_debug_location = home .. "/.local/share/vscode-php-debug"
-		dap.adapters.php = {
-			type = "executable",
-			command = "node",
-			args = { vscode_php_debug_location .. "/out/phpDebug.js" },
-		}
-		-- load_launchjs is deprecated - launch.json files are now loaded automatically on-demand
-		-- dap.configurations.php = {
-		--   {
-		--     type = "php",
-		--     request = "launch",
-		--     name = "Listen for Xdebug",
-		--     port = 9003,
-		--     stopOnEntry = true,
-		--     pathMappings = {
-		--       {
-		--       -- ["/var/www/html"] = vim.fn.getcwd(),
-		--       ["/var/www/html"] = "${workspaceFolder}",
-		--       },
-		--     },
 		-- dap.adapters.java = function(callback)
 		-- 	-- FIXME:
 		-- 	-- Here a function needs to trigger the `vscode.java.startDebugSession` LSP command
