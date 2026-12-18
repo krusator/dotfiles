@@ -4,7 +4,7 @@ return {
     local function git_in_split(args)
       return function()
         vim.cmd("botright 15new")
-        vim.fn.termopen("git " .. args)
+        vim.fn.jobstart("git " .. args, { term = true })
       end
     end
 

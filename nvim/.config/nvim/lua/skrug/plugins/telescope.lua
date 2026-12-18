@@ -16,7 +16,7 @@ return {
 		local sorters = require("telescope.config").values.generic_sorter
 		local utils = require("telescope.utils")
 		local builtin = require("telescope.builtin")
-		local uv = vim.uv or vim.loop
+		local uv = vim.uv
 
 		local function git_root_for(path)
 			local git_path = vim.fs.find(".git", { path = path, upward = true })[1]

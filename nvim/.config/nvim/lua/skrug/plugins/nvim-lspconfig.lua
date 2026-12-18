@@ -41,8 +41,8 @@ return {
 				map("<leader>D", function() Snacks.picker.diagnostics_buffer() end, "[D]iagnostics for current buffer")
 				map("<leader>dl", vim.diagnostic.open_float, "[d]iagnostics for [l]ine")
 				-- Using < / > instead of [ / ] — easier on German keyboard layout (no AltGr needed)
-				map("<d", vim.diagnostic.goto_prev, "[P]revious [d]iagnostic")
-				map(">d", vim.diagnostic.goto_next, "[N]ext [d]iagnostic")
+				map("<d", function() vim.diagnostic.jump({ count = -1 }) end, "[P]revious [d]iagnostic")
+				map(">d", function() vim.diagnostic.jump({ count = 1 }) end, "[N]ext [d]iagnostic")
 				map("K", vim.lsp.buf.hover, "Show documentation for what is under cursor")
 				map("<leader>rs", function() vim.cmd("LspRestart") end, "Restart LSP")
 				map("gO", function() Snacks.picker.lsp_symbols() end, "Open Document Symbols")
@@ -60,13 +60,13 @@ return {
 				then
 					local highlight_augroup = vim.api.nvim_create_augroup("kickstart-lsp-highlight", { clear = false })
 					vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
-						buffer = event.buf,
+						buf = event.buf,
 						group = highlight_augroup,
 						callback = vim.lsp.buf.document_highlight,
 					})
 
 					vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
-						buffer = event.buf,
+						buf = event.buf,
 						group = highlight_augroup,
 						callback = vim.lsp.buf.clear_references,
 					})
@@ -75,7 +75,7 @@ return {
 						group = vim.api.nvim_create_augroup("kickstart-lsp-detach", { clear = true }),
 						callback = function(event2)
 							vim.lsp.buf.clear_references()
-							vim.api.nvim_clear_autocmds({ group = "kickstart-lsp-highlight", buffer = event2.buf })
+							vim.api.nvim_clear_autocmds({ group = "kickstart-lsp-highlight", buf = event2.buf })
 						end,
 					})
 				end
@@ -100,6 +100,12 @@ return {
 		vim.diagnostic.config({
 			severity_sort = true,
 			float = { border = "rounded", source = "if_many" },
+			-- open the diagnostic float after every jump (replaces the deprecated `float = true` jump option)
+			jump = {
+				on_jump = function(_, bufnr)
+					vim.diagnostic.open_float({ bufnr = bufnr, scope = "cursor", focus = false })
+				end,
+			},
 			underline = { severity = vim.diagnostic.severity.ERROR },
 			signs = {
 				text = {
