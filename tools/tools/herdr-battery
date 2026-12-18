@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Battery level with a Nerd Font icon for the herdr status bar.
+
+batt="$(pmset -g batt)"
+pct="$(grep -Eo '[0-9]+%' <<<"$batt" | head -1)"
+[[ -n "$pct" ]] || exit 0
+level="${pct%\%}"
+
+if grep -q 'AC attached; not charging' <<<"$batt"; then
+  icon="󰚥"
+elif grep -q '; charging' <<<"$batt"; then
+  icon="󰂄"
+else
+  icons=(󰂎 󰁺 󰁻 󰁼 󰁽 󰁾 󰁿 󰂀 󰂁 󰂂 󰁹)
+  icon="${icons[$(((level + 5) / 10))]}"
+fi
+
+echo "$icon $pct"

@@ -8,7 +8,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
 fi
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DOTFILES=(nvim zshrc tmux tools ghostty starship)
+DOTFILES=(nvim zshrc tmux herdr tools ghostty starship)
 
 if ! command -v brew >/dev/null 2>&1; then
   echo "Installing Homebrew..."
@@ -31,6 +31,8 @@ brew install stow starship
 
 echo "Stowing dotfiles into $HOME..."
 cd "$REPO_ROOT"
+# Real directory, so stow links only config.toml and herdr keeps its runtime files out of the repo
+mkdir -p "$HOME/.config/herdr"
 stow -t "$HOME" "${DOTFILES[@]}"
 
 echo "Done."

@@ -1,11 +1,51 @@
 #!/usr/bin/env bash
+# Pick a project directory with fzf and open it with "vi ." in its own herdr
+# workspace (default) or tmux session (-t). An existing one is reused.
+# Usage: tmx [-t]
+
+USE_TMUX=""
+case "${1:-}" in
+  "") ;;
+  -t) USE_TMUX=1 ;;
+  *)
+    echo "usage: tmx [-t]" >&2
+    exit 2
+    ;;
+esac
+
 cd ~/Projects || exit
 SELECTED_DIR=$(find ~/Projects ~/Projects/misc/innoday ~/Projects/misc/advent-of-code ~/Projects/misc/inspire ~/Projects/peng ~/Projects/misc ~/dotfiles ~/tools -maxdepth 1 -type d | fzf)
+[[ -n "$SELECTED_DIR" ]] || exit
 echo "$SELECTED_DIR"
 cd "$SELECTED_DIR" || exit
 # tmux replaces '.' and ':' in session names with '_'
 NAME=$(basename "$SELECTED_DIR" | tr '.:' '__')
-tmux new-session -s "$NAME" -d
-tmux rename-window -t "$NAME" "$NAME"
-tmux send-keys -t "$NAME" "vi ." Enter
-tmux switch-client -t "$NAME" || tmux attach -t "$NAME"
+
+if [[ -n "$USE_TMUX" ]]; then
+  tmux new-session -s "$NAME" -d
+  tmux rename-window -t "$NAME" "$NAME"
+  tmux send-keys -t "$NAME" "vi ." Enter
+  tmux switch-client -t "$NAME" || tmux attach -t "$NAME"
+  exit
+fi
+
+# Outside herdr, start its server if needed, so the workspace can be created first
+if ! herdr status server 2>/dev/null | grep -q 'status: running'; then
+  nohup herdr server >/dev/null 2>&1 &
+  for _ in {1..50}; do
+    herdr status server 2>/dev/null | grep -q 'status: running' && break
+    sleep 0.1
+  done
+fi
+
+# Focus the workspace with that label or create it
+WS=$(herdr workspace list | jq -r --arg name "$NAME" '.result.workspaces[] | select(.label == $name) | .workspace_id' | head -1)
+if [[ -n "$WS" ]]; then
+  herdr workspace focus "$WS" >/dev/null
+else
+  PANE=$(herdr workspace create --cwd "$SELECTED_DIR" --label "$NAME" --focus | jq -r '.result.root_pane.pane_id')
+  herdr pane run "$PANE" "vi ." >/dev/null
+fi
+
+# Outside herdr, attach to it
+[[ -n "${HERDR_SOCKET_PATH:-}" ]] || exec herdr

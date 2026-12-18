@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Pick a running Claude Code agent from all herdr workspaces and jump to it,
+# the herdr counterpart of claude-picker.
+# Usage: herdr-agent-picker [--list|--close PANE [CONTAINER]]
+#   (none)   popup (used by `prefix + a`)
+#   --list   print the entries without fzf
+#   --close  close PANE, for claude-sandbox also kill its CONTAINER (Ctrl-x)
+# Status comes from herdr. claude-sandbox reports its container name as the
+# pane metadata token "container".
+
+set -uo pipefail
+PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+MODE="popup"
+case "${1:-}" in
+  "") ;;
+  --list) MODE="list" ;;
+  --close) MODE="close" ;;
+  *)
+    echo "usage: herdr-agent-picker [--list|--close PANE [CONTAINER]]" >&2
+    exit 2
+    ;;
+esac
+
+TAB=$'\t'
+
+# Claude agents as "<pane_id>\t<icon>  <kind icon>  <workspace>  <path>\t<container>",
+# most urgent first.
+collect() {
+  local labels
+  labels="$(herdr workspace list | jq '[.result.workspaces[] | {(.workspace_id): .label}] | add // {}')"
+  herdr agent list | jq -r --argjson labels "$labels" --arg home "$HOME" '
+    def rank: {"blocked": 1, "done": 2, "working": 3, "idle": 4}[.] // 5;
+    .result.agents[] | select(.agent == "claude")
+    | [(.agent_status | rank), .pane_id, .agent_status,
+       ($labels[.workspace_id] // .workspace_id),
+       ((.foreground_cwd // .cwd) | if startswith($home) then "~" + .[($home | length):] else . end),
+       (.tokens.container // "")]
+    | @tsv' \
+    | sort -t "$TAB" -k1,1n -k4,4 \
+    | awk -F '\t' '
+      BEGIN {
+        reset = "\033[0m"
+        icon["blocked"] = "󰂞"; color["blocked"] = "\033[38;2;228;104;118m"
+        icon["done"]    = "󰗠"; color["done"]    = "\033[38;2;152;187;108m"
+        icon["working"] = "󰒓"; color["working"] = "\033[38;2;230;195;132m"
+        icon["idle"]    = "󰒲"; color["idle"]    = "\033[38;2;126;156;216m"
+        icon["unknown"] = "󰋗"; color["unknown"] = "\033[38;2;114;113;105m"
+        kicon["sandbox"] = ""; kcolor["sandbox"] = "\033[38;2;152;187;108m"
+        kicon["native"]  = "󰌢"; kcolor["native"]  = "\033[38;2;228;104;118m"
+      }
+      {
+        status = ($3 in icon) ? $3 : "unknown"
+        kind = ($6 != "") ? "sandbox" : "native"
+        printf "%s\t%s%s%s  %s%s%s  %-24s  %s\t%s\n", $2, color[status], icon[status], reset,
+               kcolor[kind], kicon[kind], reset, $4, $5, $6
+      }'
+}
+
+if [[ "$MODE" == "close" ]]; then
+  [[ -n "${2:-}" ]] || { echo "usage: herdr-agent-picker --close PANE [CONTAINER]" >&2; exit 2; }
+  # The container would outlive the pane otherwise.
+  [[ -n "${3:-}" ]] && docker rm -f "$3" >/dev/null 2>&1
+  herdr pane close "$2" >/dev/null 2>&1
+  exit 0
+fi
+
+entries="$(collect)"
+
+if [[ "$MODE" == "list" ]]; then
+  [[ -n "$entries" ]] && printf '%s\n' "$entries"
+  exit 0
+fi
+
+if [[ -z "$entries" ]]; then
+  echo "Keine Claude-Instanzen gefunden"
+  sleep 1.5
+  exit 0
+fi
+
+# For the ctrl-x binding, which fzf runs through the shell.
+self="$(printf '%q' "$0")"
+
+selected="$(printf '%s\n' "$entries" | fzf \
+  --ansi \
+  --delimiter="$TAB" \
+  --with-nth=2 \
+  --tiebreak=index \
+  --layout=reverse \
+  --prompt="Claude > " \
+  --header="Enter: springen · Ctrl-x: schließen · Esc: abbrechen" \
+  --preview="herdr pane read {1} --source recent --lines 80 --ansi" \
+  --preview-window="right,60%,follow" \
+  --bind="ctrl-x:execute-silent($self --close {1} {3})+reload($self --list)")"
+
+pane_id="${selected%%"$TAB"*}"
+[[ -n "$pane_id" ]] || exit 0
+
+# The pane may have vanished meanwhile; ignore errors then.
+herdr agent focus "$pane_id" >/dev/null 2>&1
+exit 0

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Smart pane switching for herdr, like vim-tmux-navigator does for tmux.
+# Bound to shift+<arrow> in herdr. If vim or fzf runs in the focused pane, the
+# key is forwarded to it (nvim moves to a herdr pane itself at its window edge),
+# otherwise the herdr pane in that direction gets the focus.
+# Usage: herdr-navigate <left|down|up|right>
+
+PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+dir="${1:-}"
+case "$dir" in
+  left | down | up | right) ;;
+  *)
+    echo "usage: herdr-navigate <left|down|up|right>" >&2
+    exit 2
+    ;;
+esac
+
+pane="${HERDR_ACTIVE_PANE_ID:-}"
+[[ -n "$pane" ]] || exit 0
+
+if herdr pane process-info --pane "$pane" 2>/dev/null \
+  | grep -o '"name":"[^"]*"' | cut -d '"' -f 4 \
+  | grep -iqE '^g?(view|l?n?vim?x?|fzf)(diff)?$'; then
+  herdr pane send-keys "$pane" "shift+$dir" >/dev/null 2>&1
+else
+  herdr pane focus --direction "$dir" --pane "$pane" >/dev/null 2>&1
+fi
+exit 0

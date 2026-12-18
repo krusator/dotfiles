@@ -3,7 +3,7 @@
 they can be managed on a machine using gnu stow with the following commands:
 
 ```sh
-stow -t ~ nvim zshrc tmux kitty tools ghostty starship
+stow -t ~ nvim zshrc tmux herdr kitty tools ghostty starship
 ```
 
 on macOS you can also use the installer script:
